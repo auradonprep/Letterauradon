@@ -5,10 +5,10 @@ body{margin:0}
 img{max-width:100%}
 [hidden]{display:none!important}
 
-/* Coolvetica: usa a fonte instalada no aparelho ou o arquivo em fonts/coolvetica.woff2 (veja fonts/LEIA-ME.txt) */
+/* Coolvetica: usa a fonte instalada no aparelho ou o arquivo em fonts/coolvetica.woff2 */
 @font-face{font-family:'Coolvetica';src:local('Coolvetica'),local('Coolvetica Rg'),url('fonts/coolvetica.woff2') format('woff2');font-display:swap}
 
-/* Layout: capa larga que se dissolve no fundo, avatar central com anel de aura, abas horizontais e uma coluna de conteúdo de até 920px. Todas as cores derivam de --bg e --accent, escolhidos por quem usa. */
+/* Layout geral */
 :root{
   --bg:#0d2380;
   --accent:#ffc82e;
@@ -80,8 +80,6 @@ button{cursor:pointer}
   var(--surface-2);
   background-size:cover;background-position:center;
   -webkit-mask-image:linear-gradient(#000 52%,transparent);mask-image:linear-gradient(#000 52%,transparent)}
-.cover-tools{position:absolute;top:12px;right:max(16px,env(safe-area-inset-right,0px))}
-.cover-tools .btn{background:color-mix(in srgb,var(--bg) 70%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-color:color-mix(in srgb,var(--fg) 30%,transparent)}
 .phead{text-align:center;padding-bottom:22px}
 .avatar-row{margin-top:-72px;position:relative;z-index:2;display:flex;justify-content:center}
 .avatar-row .av{width:128px;height:128px;font-size:52px;box-shadow:0 0 0 4px var(--bg),0 0 0 6px color-mix(in srgb,var(--accent) 75%,transparent),0 0 34px color-mix(in srgb,var(--accent) 35%,transparent)}
@@ -91,7 +89,10 @@ button{cursor:pointer}
 .meta-line span,.meta-line a{display:inline-flex;align-items:center;gap:6px;color:inherit;min-width:0}
 .meta-line a:hover{color:var(--accent)}
 .bio{max-width:560px;margin:14px auto 0;font-size:17px;line-height:1.55}
-.bio.empty{color:var(--muted);font-style:italic}
+.phead-favwrap{max-width:440px;margin:18px auto 0}
+.phead-favlbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px}
+.phead-favs{gap:8px}
+.phead-favs .poster{border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:520px;margin:22px auto 0;border-top:1px solid var(--line);padding-top:14px}
 .stat{background:none;border:0;padding:6px 2px;border-radius:8px}
@@ -112,6 +113,7 @@ button{cursor:pointer}
 .panel{padding-block:8px 96px}
 .sec{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin:30px 0 16px}
 .sec h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.sec .row{display:flex;gap:8px;align-items:center}
 .empty-box{border:1.5px dashed var(--line);border-radius:10px;padding:26px 18px;text-align:center;color:var(--muted);display:grid;gap:12px;justify-items:center}
 
 /* pôsteres */
@@ -167,6 +169,11 @@ button{cursor:pointer}
 .back{margin-bottom:14px}
 .ltitle{font-size:clamp(24px,5vw,32px);margin-top:6px}
 .lby{display:flex;align-items:center;gap:8px;color:var(--muted);margin:8px 0 12px}
+.check-row{display:flex;align-items:center;gap:10px;margin-bottom:16px;font-size:14px;cursor:pointer}
+.check-row input{width:18px;height:18px;accent-color:var(--accent)}
+.rank-badge{position:absolute;bottom:5px;left:5px;min-width:22px;height:22px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:700;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.ord-row{display:flex;gap:4px;margin-top:6px;justify-content:center}
+.ord-row .tb.sm{min-width:28px;height:28px;padding:0;font-size:13px}
 
 /* amigos */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
@@ -254,21 +261,15 @@ button{cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);background:var(--accent);color:var(--on-accent);padding:10px 18px;border-radius:999px;font-weight:600;z-index:300;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 @media (prefers-reduced-motion:no-preference){.btn,.tab,.lcard,.slot .poster{transition:background .15s,border-color .15s,color .15s,filter .15s}}
 
-/* ---------- classes que substituem estilos inline do app.js ---------- */
-
-/* botões da barra do editor de texto */
+/* classes utilitárias */
 .tb-b{font-weight:700}
 .tb-i{font-style:italic}
 .tb-u{text-decoration:underline}
 .tb-wide{font-size:12px;padding:0 10px}
-
-/* espaçamentos soltos */
 .mt12{margin-top:12px}
 .mt14{margin-top:14px}
 .mt16{margin-top:16px}
 .mb16{margin-bottom:16px}
-
-/* ajustes de componentes */
 .pick-grid.flush{margin-top:0}
 .span-all{grid-column:1/-1}
 .sheet-foot.inline{padding:12px 0 0;border:0}
@@ -277,35 +278,21 @@ button{cursor:pointer}
 .lcard h3 .link{text-decoration:none}
 .brand-mark{color:var(--accent)}
 .actions.start{justify-content:flex-start}
-
-/* amostras de fonte na janela "Cores e fonte" */
 .f-cool{font-family:'Coolvetica','Coolvetica Rg','Archivo',system-ui,sans-serif}
 .f-type{font-family:'Special Elite','Courier Prime','Courier New',monospace}
 
-/* ---------- aba Filmes ---------- */
+/* aba Filmes e sinopse */
 .fhead{display:grid;grid-template-columns:160px minmax(0,1fr);gap:20px;align-items:start}
 .fhead .poster{width:160px}
 .fbody{display:grid;gap:14px;min-width:0;align-content:start}
 .ftitle{font-size:clamp(24px,5vw,34px);line-height:1.1}
 .fyear{font-weight:400;font-size:.6em;color:var(--muted);margin-left:8px;font-family:var(--font-body)}
 .fcommunity{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:14px}
+.fsynopsis{font-size:15px;line-height:1.6;color:var(--fg);opacity:.92;white-space:pre-line}
 .fbody .field,.fbody .actions{margin:0}
 .btn.ghost.on{border-color:var(--accent);color:var(--accent)}
-@media (max-width:480px){.fhead{grid-template-columns:110px minmax(0,1fr);gap:14px}.fhead .poster{width:110px}}
 
-/* ---------- tela de login e criação do primeiro personagem ---------- */
-.auth-wrap{min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
-.auth-card{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,.4)}
-.auth-brand{display:flex;align-items:center;justify-content:center;gap:10px;font-family:var(--font-display);font-size:28px;font-weight:600;margin-bottom:6px}
-.auth-brand b{color:var(--accent);font-weight:inherit}
-.auth-sub{text-align:center;color:var(--muted);font-size:14px;margin-bottom:22px}
-.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px;margin-bottom:20px}
-.auth-tabs button{border:0;background:none;border-radius:999px;padding:8px 12px;font-weight:600;color:var(--muted)}
-.auth-tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
-.auth-card .btn.primary{width:100%;margin-top:6px}
-.loading-box{min-height:60dvh;display:grid;place-items:center;color:var(--muted);font-size:16px}
-
-/* ---------- tela inicial (estilo Letterboxd) ---------- */
+/* tela inicial (estilo Letterboxd) */
 .home-greet{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:22px 0 8px;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
 .home-greet p{font-size:17px;color:var(--fg)}
 .lb-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 12px}
@@ -319,3 +306,37 @@ button{cursor:pointer}
 .lb-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-height:18px}
 .lb-meta .stars{font-size:13px}
 .lb-note{color:var(--muted);display:inline-flex;align-items:center}
+
+/* ajustes de alinhamento no celular */
+@media (max-width:560px){
+  .sinput{gap:6px}
+  .si{font-size:26px;width:1.05em}
+  .sread{flex-basis:100%;font-size:13px;margin-top:2px}
+
+  .fhead{grid-template-columns:1fr;gap:14px}
+  .fhead .poster{width:132px;margin-inline:auto}
+  .ftitle,.fcommunity{text-align:center;justify-content:center}
+  .fbody .field{justify-items:center}
+  .fbody .sinput{justify-content:center}
+
+  .fbody .actions.start{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .fbody .actions.start .btn{width:100%;padding:8px 10px;font-size:13px;white-space:normal;text-align:center;line-height:1.2}
+  .fbody .actions.start .btn.primary{grid-column:1/-1}
+
+  .rev .row,.actions.start{gap:8px}
+  .rev .row .btn,.actions.start .btn{min-height:38px}
+  .home-greet{flex-direction:column;align-items:stretch;text-align:center}
+  .home-greet .btn{width:100%}
+}
+
+/* tela de login e criação do primeiro personagem */
+.auth-wrap{min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
+.auth-card{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.auth-brand{display:flex;align-items:center;justify-content:center;gap:10px;font-family:var(--font-display);font-size:28px;font-weight:600;margin-bottom:6px}
+.auth-brand b{color:var(--accent);font-weight:inherit}
+.auth-sub{text-align:center;color:var(--muted);font-size:14px;margin-bottom:22px}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px;margin-bottom:20px}
+.auth-tabs button{border:0;background:none;border-radius:999px;padding:8px 12px;font-weight:600;color:var(--muted)}
+.auth-tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.auth-card .btn.primary{width:100%;margin-top:6px}
+.loading-box{min-height:60dvh;display:grid;place-items:center;color:var(--muted);font-size:16px}
