@@ -47,7 +47,8 @@ function add(n,kid){
 var ICON={
   pin:'<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z"/></svg>',
   plus:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  x:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  x:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  lines:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h11"/></svg>'
 };
 var BRAND_MARK='<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" fill="none"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/><circle cx="16" cy="16" r="9" stroke="currentColor" stroke-width="2.2"/><circle cx="16" cy="16" r="3.6" fill="currentColor"/></svg>';
 function icon(n){var s=document.createElement('span');s.className='ic';s.innerHTML=ICON[n];return s;}
@@ -147,7 +148,7 @@ function richEditor(initial,opts){
 /* ---------- estado global sincronizado com o banco ---------- */
 var session=null;
 var state={films:[],accounts:[],currentId:null};
-var ui={page:'perfil',tab:'perfil',viewId:null,openList:null,friends:'seguindo',q:'',cscope:'todos',csort:'recentes',cq:'',fq:'',filmId:null,authMode:'login'};
+var ui={page:'inicio',tab:'perfil',viewId:null,openList:null,friends:'seguindo',pq:'',cscope:'todos',csort:'recentes',cq:'',fq:'',filmId:null,authMode:'login'};
 
 function myAccounts(){return session?state.accounts.filter(function(a){return a.owner===session.user.id;}):[];}
 function cur(){
@@ -161,19 +162,33 @@ function themed(){var c=cur();if(!c) return {theme:DEF,font:'cool'};return ui.pa
 function isOwn(){var c=cur(),v=viewed();return !!(c&&v&&v.id===c.id);}
 function followers(id){return state.accounts.filter(function(a){return a.following.indexOf(id)>=0;});}
 
-function mergeCatalog(dbFilms){
+function addPosterOption(f,src){
+  if(!f||!src) return;
+  if(f.poster===src) return;
+  if(!Array.isArray(f.posters)) f.posters=[];
+  if(f.posters.indexOf(src)<0) f.posters.push(src);
+}
+
+function mergeCatalog(dbFilms,fpRows){
   var map={};
   (window.FILMES||[]).forEach(function(c){
-    map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:c.posters||[]};
+    map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:(c.posters||[]).slice()};
   });
   (dbFilms||[]).forEach(function(c){
     if(map[c.id]){
       map[c.id].title=c.title;
       map[c.id].year=c.year||'';
-      if(c.poster) map[c.id].poster=c.poster;
+      if(c.poster){
+        if(!map[c.id].poster) map[c.id].poster=c.poster;
+        else addPosterOption(map[c.id],c.poster);
+      }
     }else{
       map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:[]};
     }
+  });
+  (fpRows||[]).forEach(function(r){
+    var f=map[r.film_id];
+    if(f&&r.poster) addPosterOption(f,r.poster);
   });
   return Object.keys(map).map(function(k){return map[k];});
 }
@@ -195,7 +210,7 @@ async function syncAll(){
   var pRows=res[0].data||[],fRows=res[1].data||[],rRows=res[2].data||[],
       lRows=res[3].data||[],wRows=res[4].data||[],fpRows=res[5].data||[],foRows=res[6].data||[];
 
-  state.films=mergeCatalog(fRows);
+  state.films=mergeCatalog(fRows,fpRows);
   state.accounts=pRows.map(function(p){
     var favs=Array.isArray(p.favorites)?p.favorites.slice(0,4):[];
     while(favs.length<4) favs.push(null);
@@ -461,6 +476,7 @@ async function setCustomPoster(a,filmId,src){
     var up=await sb.from('film_posters').upsert({handle:a.id,film_id:filmId,poster:src});
     if(up.error){toast('Erro ao salvar pôster: '+up.error.message);return false;}
     a.posters[filmId]=src;
+    addPosterOption(film(filmId),src);
   }else{
     var del=await sb.from('film_posters').delete().eq('handle',a.id).eq('film_id',filmId);
     if(del.error){toast('Erro ao remover pôster: '+del.error.message);return false;}
@@ -610,28 +626,48 @@ function openListSheet(list){
 /* ---------- editar perfil ---------- */
 function openEditProfile(){
   var a=cur();
-  var d={avatar:a.avatar,cover:a.cover};
+  var d={avatar:a.avatar,cover:a.cover,favs:a.favorites.slice()};
+  while(d.favs.length<4) d.favs.push(null);
   var id=uid();
   var nameIn=el('input',{class:'in',id:'pn'+id,maxlength:'40',value:a.name});
   var handleIn=el('input',{class:'in',id:'ph'+id,maxlength:'24',value:a.handle,disabled:true});
   var locIn=el('input',{class:'in',id:'pl'+id,maxlength:'60',value:a.location,placeholder:'Ex.: Taverna do Corvo Azul, Reino de Aurádia, Nave Estrela-3'});
   var ed=richEditor(a.bioHTML,{label:'Bio',placeholder:'Escreva a bio do seu personagem. Selecione palavras e pinte com a cor que quiser.'});
-  var avT=el('div',{class:'thumb'}),cvT=el('div',{class:'thumb wide'});
+  var avT=el('div',{class:'thumb'}),cvT=el('div',{class:'thumb wide'}),favBox=el('div',{class:'favs'});
   function paintImgs(){
     avT.replaceChildren();
     if(d.avatar) avT.append(el('img',{src:d.avatar,alt:''}));
     cvT.style.backgroundImage=d.cover?'url("'+d.cover+'")':'none';
   }
+  function paintFavs(){
+    favBox.replaceChildren();
+    for(var i=0;i<4;i++){
+      (function(i){
+        var f=film(d.favs[i]);
+        var cell=el('div',{class:'favcell'});
+        cell.append(el('button',{type:'button',class:'slot'+(f?'':' empty'),'aria-label':f?'Favorito '+(i+1)+': '+f.title+'. Trocar':'Escolher favorito '+(i+1),onclick:function(){
+          openFilmPicker({title:'Escolher favorito '+(i+1),multi:false,onDone:function(ids){
+            d.favs[i]=ids[0];paintFavs();
+          }});
+        }},f?posterEl(f,a):icon('plus')));
+        if(f) cell.append(el('button',{type:'button',class:'xbtn','aria-label':'Tirar '+f.title+' dos favoritos',onclick:function(){
+          d.favs[i]=null;paintFavs();
+        }},icon('x')));
+        favBox.append(cell);
+      })(i);
+    }
+  }
   paintImgs();
+  paintFavs();
   var err=el('div',{class:'err',role:'alert'});
   var api;
   async function submit(){
     var n=nameIn.value.trim();
     if(!n){err.textContent='O nome não pode ficar vazio.';nameIn.focus();return;}
     var loc=locIn.value.trim(),bio=ed.html();
-    var upd=await sb.from('profiles').update({name:n,location:loc,bio_html:bio,avatar:d.avatar,cover:d.cover}).eq('id',a.id);
+    var upd=await sb.from('profiles').update({name:n,location:loc,bio_html:bio,avatar:d.avatar,cover:d.cover,favorites:d.favs}).eq('id',a.id);
     if(upd.error){err.textContent='Erro ao salvar perfil: '+upd.error.message;return;}
-    a.name=n;a.location=loc;a.bioHTML=bio;a.avatar=d.avatar;a.cover=d.cover;
+    a.name=n;a.location=loc;a.bioHTML=bio;a.avatar=d.avatar;a.cover=d.cover;a.favorites=d.favs.slice();
     api.close();render();toast('Perfil salvo.');
   }
   var body=el('div',null,
@@ -641,6 +677,7 @@ function openEditProfile(){
     el('div',{class:'field'},el('span',{class:'lbl'},'Capa'),el('div',{class:'imgrow'},cvT,
       el('button',{type:'button',class:'btn ghost sm',onclick:function(){pickImage({w:1500,h:900,q:0.78},function(x){d.cover=x;paintImgs();});}},'Escolher capa'),
       el('button',{type:'button',class:'btn ghost sm',onclick:function(){d.cover='';paintImgs();}},'Usar capa padrão'))),
+    el('div',{class:'field'},el('span',{class:'lbl'},'Filmes favoritos (até 4)'),favBox,el('div',{class:'hint'},'Toque em um espaço para escolher ou trocar, ou no × para remover.')),
     el('div',{class:'two'},field('Nome do personagem',nameIn,'pn'+id),field('@arroba',handleIn,'ph'+id,'O @arroba é fixo após criar o personagem.')),
     field('Localização do personagem',locIn,'pl'+id,'Pode ser qualquer lugar do seu RPG: uma taverna, um reino, uma nave.'),
     el('div',{class:'field'},el('span',{class:'lbl'},'Bio'),ed.node),
@@ -704,7 +741,7 @@ function openCustomize(){
 function switchTo(id){
   state.currentId=id;
   if(session) localStorage.setItem('letterauradon.cur.'+session.user.id,id);
-  ui.page='perfil';ui.viewId=id;ui.tab='perfil';ui.openList=null;
+  ui.page='inicio';ui.viewId=id;ui.tab='perfil';ui.openList=null;
   render();window.scrollTo({top:0});
 }
 async function createCharacter(name,rawHandle){
@@ -785,6 +822,7 @@ async function toggleFollow(pid){
   }
   render();
 }
+function openInicio(){ui.page='inicio';ui.filmId=null;render();window.scrollTo({top:0});}
 function openProfile(id){ui.page='perfil';ui.viewId=id;ui.tab='perfil';ui.openList=null;render();window.scrollTo({top:0});}
 function setTab(t){ui.tab=t;ui.openList=null;renderMain();}
 function followBtn(p){
@@ -887,31 +925,133 @@ function renderOnboarding(){
 function renderTop(){
   var me=cur(),bar=$('#topbar');
   bar.replaceChildren();
-  var brand=el('button',{type:'button',class:'brand','aria-label':'Letterauradon, ir para o meu perfil',onclick:function(){openProfile(me.id);}},
+  var brand=el('button',{type:'button',class:'brand','aria-label':'Letterauradon, ir para o início',onclick:openInicio},
     el('span',{class:'ic brand-mark',html:BRAND_MARK}),
     el('span',null,'letter',el('b',null,'aura'),'don'));
   var inner=el('div',{class:'topbar-in wrap'},brand,el('span',{class:'spacer'}));
   if(ui.page!=='perfil'||isOwn()) inner.append(el('button',{type:'button',class:'btn ghost sm','aria-label':'Cores e fonte',onclick:openCustomize},'Cores'));
   inner.append(el('button',{type:'button',class:'acct-btn','aria-label':'Personagens e conta. Ativo: '+me.name,onclick:openAccounts},avatarEl(me,34),el('span',{class:'nm'},me.name)));
-  var onCom=ui.page==='comunidade',onFil=ui.page==='filmes';
+  var onIni=ui.page==='inicio',onCom=ui.page==='comunidade',onFil=ui.page==='filmes',onPer=ui.page==='perfis';
   var nav=el('div',{class:'gut'},el('div',{class:'wrap subnav',role:'navigation','aria-label':'Seções do site'},
+    el('button',{type:'button','aria-current':onIni?'page':null,onclick:openInicio},'Início'),
     el('button',{type:'button','aria-current':(ui.page==='perfil'&&isOwn())?'page':null,onclick:function(){openProfile(me.id);}},'Meu perfil'),
     el('button',{type:'button','aria-current':onFil?'page':null,onclick:function(){ui.page='filmes';ui.filmId=null;render();window.scrollTo({top:0});}},'Filmes'),
-    el('button',{type:'button','aria-current':onCom?'page':null,onclick:function(){ui.page='comunidade';render();window.scrollTo({top:0});}},'Comunidade')));
+    el('button',{type:'button','aria-current':onCom?'page':null,onclick:function(){ui.page='comunidade';render();window.scrollTo({top:0});}},'Comunidade'),
+    el('button',{type:'button','aria-current':onPer?'page':null,onclick:function(){ui.page='perfis';render();window.scrollTo({top:0});}},'Perfis')));
   bar.append(el('div',{class:'gut'},inner),nav);
+}
+
+/* ---------- tela inicial (estilo Letterboxd) ---------- */
+function renderInicio(){
+  var me=cur(),m=$('#main');
+  var sh=shell(),box=sh.firstChild;
+
+  var greet=el('div',{class:'home-greet'},
+    el('p',null,'Bem-vindo de volta, ',
+      el('button',{type:'button',class:'link',onclick:function(){openProfile(me.id);}},me.name),
+      '. Veja o que a comunidade anda assistindo…'),
+    el('button',{type:'button',class:'btn primary sm',onclick:function(){openReviewSheet();}},'+ Registrar filme'));
+  box.append(greet);
+
+  /* Atividades recentes de outros usuários */
+  var recent=[];
+  state.accounts.forEach(function(p){
+    if(p.id===me.id) return;
+    p.reviews.forEach(function(r){
+      var f=film(r.filmId);
+      if(f) recent.push({p:p,r:r,f:f});
+    });
+  });
+  recent.sort(function(x,y){return x.r.date<y.r.date?1:x.r.date>y.r.date?-1:0;});
+
+  box.append(sec('Atividades recentes',el('button',{type:'button',class:'btn ghost sm',onclick:function(){ui.page='comunidade';render();window.scrollTo({top:0});}},'Ver tudo')));
+  if(!recent.length){
+    box.append(el('p',{class:'muted'},'Ainda não há atividades recentes de outros personagens.'));
+  }else{
+    var rgrid=el('div',{class:'lb-grid'});
+    recent.slice(0,12).forEach(function(item){
+      var pBtn=el('button',{type:'button',class:'slot','aria-label':item.f.title+' por '+item.p.name,onclick:function(){
+        ui.page='filmes';ui.filmId=item.f.id;render();window.scrollTo({top:0});
+      }},posterEl(item.f,item.p));
+      var who=el('button',{type:'button',class:'lb-who',onclick:function(){openProfile(item.p.id);}},
+        avatarEl(item.p,20),
+        el('span',null,item.p.name));
+      var meta=el('div',{class:'lb-meta'},
+        item.r.rating?starsEl(item.r.rating):el('span',{class:'muted sm'},'assistido'),
+        hasText(item.r.textHTML)?el('span',{class:'lb-note',title:'Tem resenha escrita'},icon('lines')):null);
+      rgrid.append(el('article',{class:'lb-card'},pBtn,who,meta));
+    });
+    box.append(rgrid);
+  }
+
+  /* Filmes mais avaliados */
+  var rated=state.films.map(function(f){
+    var rt=filmRatings(f.id);
+    return {f:f,n:rt.n,avg:rt.avg};
+  }).filter(function(x){return x.n>0;});
+  rated.sort(function(a,b){
+    if(b.avg!==a.avg) return b.avg-a.avg;
+    return b.n-a.n;
+  });
+
+  box.append(sec('Filmes mais avaliados',el('button',{type:'button',class:'btn ghost sm',onclick:function(){ui.page='filmes';ui.filmId=null;render();window.scrollTo({top:0});}},'Ver catálogo')));
+  if(!rated.length){
+    box.append(el('p',{class:'muted'},'Nenhum filme avaliado ainda. Dê a primeira nota no catálogo!'));
+  }else{
+    var fgrid=el('div',{class:'lb-grid'});
+    rated.slice(0,12).forEach(function(item){
+      var pBtn=el('button',{type:'button',class:'slot','aria-label':'Abrir '+item.f.title,onclick:function(){
+        ui.page='filmes';ui.filmId=item.f.id;render();window.scrollTo({top:0});
+      }},posterEl(item.f,me));
+      var title=el('div',{class:'lb-ftitle'},item.f.title);
+      var meta=el('div',{class:'lb-meta'},
+        starsEl(Math.round(item.avg*2)/2),
+        el('span',{class:'muted sm'},fmtRating(item.avg.toFixed(1))+' ('+item.n+')'));
+      fgrid.append(el('article',{class:'lb-card'},pBtn,title,meta));
+    });
+    box.append(fgrid);
+  }
+
+  m.replaceChildren(sh);
+}
+
+/* ---------- aba Perfis ---------- */
+function renderPerfis(){
+  var me=cur(),m=$('#main');
+  var sh=shell(),box=sh.firstChild;
+  box.append(sec('Perfis'));
+  box.append(el('p',{class:'muted mb16'},'Explore todos os personagens cadastrados no Letterauradon e siga quem você quiser.'));
+  var sid='ps'+uid();
+  var inp=el('input',{class:'in',type:'search',id:sid,value:ui.pq,placeholder:'Buscar por nome, @arroba ou localização','aria-label':'Buscar perfis',autocomplete:'off'});
+  var count=el('p',{class:'muted sm count',role:'status'});
+  var res=el('div',{class:'people mt14'});
+  function paint(){
+    res.replaceChildren();
+    var q=ui.pq.trim().toLowerCase().replace(/^@/,'');
+    var list=state.accounts.filter(function(p){
+      return (p.name+' '+p.handle+' '+(p.location||'')).toLowerCase().indexOf(q)>=0;
+    });
+    count.textContent=list.length+(list.length===1?' perfil':' perfis');
+    if(!list.length){
+      res.append(el('p',{class:'muted'},'Nenhum personagem encontrado.'));
+      return;
+    }
+    list.forEach(function(p){
+      var row=personRow(p);
+      if(p.id===me.id) row.append(el('span',{class:'tag'},'você'));
+      res.append(row);
+    });
+  }
+  inp.addEventListener('input',function(){ui.pq=inp.value;paint();});
+  box.append(inp,count,res);
+  paint();
+  m.replaceChildren(sh);
 }
 
 function profileHead(a,own){
   var cover=el('div',{class:'cover'});
   if(a.cover) cover.style.backgroundImage='url("'+a.cover+'")';
   var cw=el('div',{class:'cover-wrap'},cover);
-  if(own) cw.append(el('div',{class:'cover-tools'},el('button',{type:'button',class:'btn sm',onclick:function(){
-    pickImage({w:1500,h:900,q:0.78},async function(d){
-      var upd=await sb.from('profiles').update({cover:d}).eq('id',a.id);
-      if(upd.error){toast('Erro ao salvar capa: '+upd.error.message);return;}
-      a.cover=d;render();
-    });
-  }},'Trocar capa')));
   var row=el('div',{class:'avatar-row'},avatarEl(a,128));
   var meta=a.location?el('div',{class:'meta-line'},el('span',null,icon('pin'),a.location)):null;
   var bio=hasText(a.bioHTML)?richEl(a.bioHTML,'bio'):(own?el('p',{class:'bio empty'},'Sua bio aparece aqui. Toque em Editar perfil para escrever.'):null);
@@ -985,36 +1125,18 @@ function listCard(a,l){
   return card;
 }
 
-async function saveFavorites(a,nextFavs){
-  var upd=await sb.from('profiles').update({favorites:nextFavs}).eq('id',a.id);
-  if(upd.error){toast('Erro ao salvar favoritos: '+upd.error.message);return;}
-  a.favorites=nextFavs;
-  renderMain();
-}
-
 function panelPerfil(a,own,box){
   box.append(sec('Favoritos'));
   var favs=el('div',{class:'favs'}),any=false;
   for(var i=0;i<4;i++){
-    (function(i){
-      var f=film(a.favorites[i]);
-      if(f) any=true;
-      if(own){
-        var cell=el('div',{class:'favcell'});
-        cell.append(el('button',{type:'button',class:'slot'+(f?'':' empty'),'aria-label':f?'Favorito '+(i+1)+': '+f.title+'. Trocar':'Escolher favorito '+(i+1),onclick:function(){
-          openFilmPicker({title:'Escolher favorito '+(i+1),multi:false,onDone:function(ids){
-            var next=a.favorites.slice();next[i]=ids[0];saveFavorites(a,next);
-          }});
-        }},f?posterEl(f,a):icon('plus')));
-        if(f) cell.append(el('button',{type:'button',class:'xbtn','aria-label':'Tirar '+f.title+' dos favoritos',onclick:function(){
-          var next=a.favorites.slice();next[i]=null;saveFavorites(a,next);
-        }},icon('x')));
-        favs.append(cell);
-      }else if(f){favs.append(el('div',{class:'favcell'},posterEl(f,a)));}
-    })(i);
+    var f=film(a.favorites[i]);
+    if(f){
+      any=true;
+      favs.append(el('div',{class:'favcell'},posterEl(f,a)));
+    }
   }
-  if(own||any) box.append(favs);
-  else box.append(el('p',{class:'muted'},'Ainda sem favoritos.'));
+  if(any) box.append(favs);
+  else box.append(el('p',{class:'muted'},own?'Ainda sem favoritos. Toque em Editar perfil para escolher até 4 filmes.':'Ainda sem favoritos.'));
 
   var rs=sortedReviews(a);
   box.append(sec('Resenhas recentes',rs.length>3?el('button',{type:'button',class:'btn ghost sm',onclick:function(){setTab('resenhas');}},'Ver todas'):null));
@@ -1115,7 +1237,7 @@ function panelAmigos(a,own,box){
     var feed=[];
     me.following.forEach(function(id){var p=getAcc(id);if(p) p.reviews.forEach(function(r){feed.push({p:p,r:r});});});
     feed.sort(function(x,y){return x.r.date<y.r.date?1:x.r.date>y.r.date?-1:0;});
-    if(!feed.length) box.append(el('p',{class:'muted'},me.following.length?'Seus amigos ainda não resenharam nada.':'Siga alguém para ver as resenhas aqui.'));
+    if(!feed.length) box.append(el('p',{class:'muted'},me.following.length?'Seus amigos ainda não resenharam nada.':'Siga alguém na aba Perfis para ver as resenhas aqui.'));
     feed.slice(0,8).forEach(function(x){var c=reviewCard(x.r,x.p,{showAuthor:true});if(c) box.append(c);});
   }
   var seg=el('div',{class:'seg',role:'group','aria-label':'Mostrar'},
@@ -1125,22 +1247,6 @@ function panelAmigos(a,own,box){
   var ppl=ui.friends==='seguindo'?a.following.map(getAcc).filter(Boolean):followers(a.id);
   if(!ppl.length) box.append(el('p',{class:'muted'},ui.friends==='seguindo'?'Ninguém por aqui ainda.':'Ainda sem seguidores.'));
   else{var g=el('div',{class:'people'});ppl.forEach(function(p){g.append(personRow(p));});box.append(g);}
-
-  if(own){
-    box.append(sec('Descobrir pessoas'));
-    var sid='ds'+uid();
-    var inp=el('input',{class:'in',type:'search',id:sid,value:ui.q,placeholder:'Buscar por nome ou @arroba','aria-label':'Buscar pessoas',autocomplete:'off'});
-    var res=el('div',{class:'people mt14'});
-    function paint(){
-      res.replaceChildren();
-      var q=ui.q.trim().toLowerCase().replace(/^@/,'');
-      var list=state.accounts.filter(function(p){return p.id!==me.id&&me.following.indexOf(p.id)<0&&(p.name.toLowerCase().indexOf(q)>=0||p.handle.indexOf(q)>=0);});
-      if(!list.length) res.append(el('p',{class:'muted'},q?'Nenhum personagem com esse nome.':'Você já segue todos os personagens cadastrados.'));
-      list.forEach(function(p){res.append(personRow(p));});
-    }
-    inp.addEventListener('input',function(){ui.q=inp.value;paint();});
-    box.append(inp,res);paint();
-  }
 }
 
 function renderMain(){
@@ -1344,8 +1450,10 @@ function render(){
   if(!cur()){renderOnboarding();return;}
   applyTheme(themed());
   renderTop();
-  if(ui.page==='comunidade') renderComunidade();
+  if(ui.page==='inicio') renderInicio();
+  else if(ui.page==='comunidade') renderComunidade();
   else if(ui.page==='filmes') renderFilmes();
+  else if(ui.page==='perfis') renderPerfis();
   else renderMain();
 }
 
