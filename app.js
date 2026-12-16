@@ -172,23 +172,28 @@ function addPosterOption(f,src){
 function mergeCatalog(dbFilms,fpRows){
   var map={};
   (window.FILMES||[]).forEach(function(c){
-    map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:(c.posters||[]).slice()};
+    map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:(c.posters||[]).slice(),synopsis:c.synopsis||''};
   });
   (dbFilms||[]).forEach(function(c){
     if(map[c.id]){
       map[c.id].title=c.title;
       map[c.id].year=c.year||'';
+      if(c.synopsis) map[c.id].synopsis=c.synopsis;
       if(c.poster){
         if(!map[c.id].poster) map[c.id].poster=c.poster;
         else addPosterOption(map[c.id],c.poster);
       }
     }else{
-      map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:[]};
+      map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:[],synopsis:c.synopsis||''};
     }
   });
   (fpRows||[]).forEach(function(r){
     var f=map[r.film_id];
     if(f&&r.poster) addPosterOption(f,r.poster);
+  });
+  Object.keys(map).forEach(function(k){
+    var f=map[k];
+    if(!f.poster&&f.posters.length) f.poster=f.posters[0];
   });
   return Object.keys(map).map(function(k){return map[k];});
 }
@@ -231,7 +236,7 @@ async function syncAll(){
       following:foRows.filter(function(x){return x.from_handle===p.id;}).map(function(x){return x.to_handle;}),
       watchlist:wRows.filter(function(x){return x.handle===p.id;}).map(function(x){return x.film_id;}),
       lists:lRows.filter(function(x){return x.handle===p.id;}).map(function(x){
-        return {id:x.id,title:x.title,descHTML:x.desc_html||'',items:Array.isArray(x.items)?x.items:[]};
+        return {id:x.id,title:x.title,descHTML:x.desc_html||'',items:Array.isArray(x.items)?x.items:[],ranked:!!x.ranked};
       }),
       reviews:rRows.filter(function(x){return x.handle===p.id;}).map(function(x){
         return {id:x.id,filmId:x.film_id,rating:Number(x.rating)||0,date:x.watched_on,textHTML:x.text_html||''};
@@ -422,10 +427,12 @@ function openFilmPicker(o){
 
   var nid=uid(),tin=el('input',{class:'in',id:'nt'+nid,maxlength:'120',placeholder:'Ex.: O Hobbit'});
   var yin=el('input',{class:'in',id:'ny'+nid,type:'number',min:'1888',max:'2100',placeholder:'2012',inputmode:'numeric'});
+  var sin=el('textarea',{class:'in',id:'ns'+nid,rows:'3',maxlength:'600',placeholder:'Resumo da história do filme (opcional)'});
   var cover='',cname=el('span',{class:'muted sm'},'Sem pôster (uso uma capa colorida)');
   var nerr=el('div',{class:'err',role:'alert'});
   var form=el('div',{class:'newfilm',hidden:true},
     el('div',{class:'two'},field('Título',tin,'nt'+nid),field('Ano',yin,'ny'+nid)),
+    field('Sinopse',sin,'ns'+nid),
     el('div',{class:'imgrow'},
       el('button',{type:'button',class:'btn ghost sm',onclick:function(){pickImage({w:300,h:450,crop:true,q:0.8},function(d){cover=d;cname.textContent='Pôster escolhido';});}},'Escolher pôster'),
       cname),
@@ -435,11 +442,12 @@ function openFilmPicker(o){
         var t=tin.value.trim();
         if(!t){nerr.textContent='Digite o título do filme.';tin.focus();return;}
         var yr=yin.value?parseInt(yin.value,10):null;
-        var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[]};
-        var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover});
+        var syn=sin.value.trim();
+        var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[],synopsis:syn};
+        var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover,synopsis:syn});
         if(ins.error){nerr.textContent='Erro ao salvar filme: '+ins.error.message;return;}
         state.films.push(f);
-        tin.value='';yin.value='';cover='';cname.textContent='Sem pôster (uso uma capa colorida)';nerr.textContent='';form.hidden=true;
+        tin.value='';yin.value='';sin.value='';cover='';cname.textContent='Sem pôster (uso uma capa colorida)';nerr.textContent='';form.hidden=true;
         if(!o.multi){api.close();o.onDone([f.id]);return;}
         sel.add(f.id);count.textContent='Confirmar ('+sel.size+')';paint();toast('Filme adicionado ao catálogo.');
       }},'Adicionar filme')));
@@ -476,7 +484,14 @@ async function setCustomPoster(a,filmId,src){
     var up=await sb.from('film_posters').upsert({handle:a.id,film_id:filmId,poster:src});
     if(up.error){toast('Erro ao salvar pôster: '+up.error.message);return false;}
     a.posters[filmId]=src;
-    addPosterOption(film(filmId),src);
+    var f=film(filmId);
+    if(f){
+      addPosterOption(f,src);
+      if(!f.poster){
+        var fupd=await sb.from('films').update({poster:src}).eq('id',filmId);
+        if(!fupd.error) f.poster=src;
+      }
+    }
   }else{
     var del=await sb.from('film_posters').delete().eq('handle',a.id).eq('film_id',filmId);
     if(del.error){toast('Erro ao remover pôster: '+del.error.message);return false;}
@@ -577,18 +592,31 @@ function openReviewSheet(o){
 
 /* ---------- lista ---------- */
 function openListSheet(list){
-  var a=cur(),draft={items:list?list.items.slice():[]};
-  var tid='lt'+uid(),tin=el('input',{class:'in',id:tid,maxlength:'80',value:list?list.title:'',placeholder:'Ex.: Filmes para uma noite de taverna'});
+  var a=cur(),draft={items:list?list.items.slice():[],ranked:list?!!list.ranked:false};
+  var tid='lt'+uid(),rid='lr'+uid();
+  var tin=el('input',{class:'in',id:tid,maxlength:'80',value:list?list.title:'',placeholder:'Ex.: Filmes para uma noite de taverna'});
+  var rankIn=el('input',{type:'checkbox',id:rid,checked:draft.ranked});
+  rankIn.addEventListener('change',function(){draft.ranked=rankIn.checked;paint();});
   var ed=richEditor(list?list.descHTML:'',{label:'Descrição da lista',placeholder:'Conte do que se trata a lista.'});
   var box=el('div',{class:'pick-grid flush'});
   var err=el('div',{class:'err',role:'alert'});
+  function move(idx,dir){
+    var to=idx+dir;
+    if(to<0||to>=draft.items.length) return;
+    var tmp=draft.items[idx];draft.items[idx]=draft.items[to];draft.items[to]=tmp;
+    paint();
+  }
   function paint(){
     box.replaceChildren();
     if(!draft.items.length) box.append(el('p',{class:'muted span-all'},'Nenhum filme ainda.'));
     draft.items.forEach(function(id,i){
       var f=film(id);if(!f) return;
       var x=el('button',{type:'button',class:'xbtn','aria-label':'Tirar '+f.title+' da lista',onclick:function(){draft.items.splice(i,1);paint();}},icon('x'));
-      box.append(el('div',{class:'favcell'},posterEl(f,a),x));
+      var badge=draft.ranked?el('span',{class:'rank-badge'},String(i+1)):null;
+      var ord=el('div',{class:'ord-row'},
+        el('button',{type:'button',class:'tb sm','aria-label':'Mover para antes',disabled:i===0,onclick:function(){move(i,-1);}},'←'),
+        el('button',{type:'button',class:'tb sm','aria-label':'Mover para depois',disabled:i===draft.items.length-1,onclick:function(){move(i,1);}},'→'));
+      box.append(el('div',{class:'favcell'},posterEl(f,a),badge,x,ord));
     });
   }
   paint();
@@ -598,20 +626,21 @@ function openListSheet(list){
     if(!t){err.textContent='Dê um nome para a lista.';tin.focus();return;}
     var desc=ed.html();
     if(list){
-      var upd=await sb.from('lists').update({title:t,desc_html:desc,items:draft.items}).eq('id',list.id);
+      var upd=await sb.from('lists').update({title:t,desc_html:desc,items:draft.items,ranked:draft.ranked}).eq('id',list.id);
       if(upd.error){err.textContent='Erro ao salvar lista: '+upd.error.message;return;}
-      list.title=t;list.descHTML=desc;list.items=draft.items;
+      list.title=t;list.descHTML=desc;list.items=draft.items;list.ranked=draft.ranked;
     }else{
       var lid='l_'+uid();
-      var ins=await sb.from('lists').insert({id:lid,handle:a.id,title:t,desc_html:desc,items:draft.items});
+      var ins=await sb.from('lists').insert({id:lid,handle:a.id,title:t,desc_html:desc,items:draft.items,ranked:draft.ranked});
       if(ins.error){err.textContent='Erro ao criar lista: '+ins.error.message;return;}
-      var l={id:lid,title:t,descHTML:desc,items:draft.items};
+      var l={id:lid,title:t,descHTML:desc,items:draft.items,ranked:draft.ranked};
       a.lists.unshift(l);ui.openList=l.id;
     }
-    api.close();ui.viewId=a.id;ui.tab='listas';render();toast(list?'Lista atualizada.':'Lista criada.');
+    api.close();ui.page='perfil';ui.viewId=a.id;ui.tab='perfil';ui.openList=null;render();toast(list?'Lista atualizada.':'Lista criada e exibida no seu perfil.');
   }
   var body=el('div',null,
     field('Nome da lista',tin,tid),
+    el('label',{class:'check-row',for:rid},rankIn,el('span',null,'Lista numerada (ranking 1, 2, 3… como no Letterboxd)')),
     el('div',{class:'field'},el('span',{class:'lbl'},'Descrição'),ed.node),
     el('div',{class:'field'},el('span',{class:'lbl'},'Filmes da lista'),box,
       el('div',null,el('button',{type:'button',class:'btn ghost sm mt12',onclick:function(){
@@ -931,13 +960,12 @@ function renderTop(){
   var inner=el('div',{class:'topbar-in wrap'},brand,el('span',{class:'spacer'}));
   if(ui.page!=='perfil'||isOwn()) inner.append(el('button',{type:'button',class:'btn ghost sm','aria-label':'Cores e fonte',onclick:openCustomize},'Cores'));
   inner.append(el('button',{type:'button',class:'acct-btn','aria-label':'Personagens e conta. Ativo: '+me.name,onclick:openAccounts},avatarEl(me,34),el('span',{class:'nm'},me.name)));
-  var onIni=ui.page==='inicio',onCom=ui.page==='comunidade',onFil=ui.page==='filmes',onPer=ui.page==='perfis';
+  var onIni=ui.page==='inicio',onFil=ui.page==='filmes',onPer=ui.page==='perfis';
   var nav=el('div',{class:'gut'},el('div',{class:'wrap subnav',role:'navigation','aria-label':'Seções do site'},
     el('button',{type:'button','aria-current':onIni?'page':null,onclick:openInicio},'Início'),
-    el('button',{type:'button','aria-current':(ui.page==='perfil'&&isOwn())?'page':null,onclick:function(){openProfile(me.id);}},'Meu perfil'),
     el('button',{type:'button','aria-current':onFil?'page':null,onclick:function(){ui.page='filmes';ui.filmId=null;render();window.scrollTo({top:0});}},'Filmes'),
-    el('button',{type:'button','aria-current':onCom?'page':null,onclick:function(){ui.page='comunidade';render();window.scrollTo({top:0});}},'Comunidade'),
-    el('button',{type:'button','aria-current':onPer?'page':null,onclick:function(){ui.page='perfis';render();window.scrollTo({top:0});}},'Perfis')));
+    el('button',{type:'button','aria-current':onPer?'page':null,onclick:function(){ui.page='perfis';render();window.scrollTo({top:0});}},'Perfis'),
+    el('button',{type:'button','aria-current':(ui.page==='perfil'&&isOwn())?'page':null,onclick:function(){openProfile(me.id);}},'Meu perfil')));
   bar.append(el('div',{class:'gut'},inner),nav);
 }
 
@@ -1054,9 +1082,29 @@ function profileHead(a,own){
   var cw=el('div',{class:'cover-wrap'},cover);
   var row=el('div',{class:'avatar-row'},avatarEl(a,128));
   var meta=a.location?el('div',{class:'meta-line'},el('span',null,icon('pin'),a.location)):null;
-  var bio=hasText(a.bioHTML)?richEl(a.bioHTML,'bio'):(own?el('p',{class:'bio empty'},'Sua bio aparece aqui. Toque em Editar perfil para escrever.'):null);
+  var bio=hasText(a.bioHTML)?richEl(a.bioHTML,'bio'):null;
+
+  var favList=a.favorites.map(film).filter(Boolean);
+  var favBlock=null;
+  if(favList.length){
+    var favGrid=el('div',{class:'favs phead-favs'});
+    favList.forEach(function(f){
+      favGrid.append(el('div',{class:'favcell'},
+        el('button',{type:'button',class:'slot','aria-label':'Abrir '+f.title,onclick:function(){
+          ui.page='filmes';ui.filmId=f.id;render();window.scrollTo({top:0});
+        }},posterEl(f,a))));
+    });
+    favBlock=el('div',{class:'phead-favwrap'},
+      el('div',{class:'phead-favlbl'},'Favoritos'),
+      favGrid);
+  }
+
   var actions=el('div',{class:'actions'});
-  if(own) actions.append(el('button',{type:'button',class:'btn primary',onclick:openEditProfile},'Editar perfil'),el('button',{type:'button',class:'btn ghost',onclick:function(){openReviewSheet();}},'Nova resenha'));
+  if(own) actions.append(
+    el('button',{type:'button',class:'btn primary',onclick:openEditProfile},'Editar perfil'),
+    el('button',{type:'button',class:'btn ghost',onclick:function(){openReviewSheet();}},'Nova resenha'),
+    el('button',{type:'button',class:'btn ghost',onclick:function(){openListSheet(null);}},'Nova lista')
+  );
   else actions.append(followBtn(a));
   var films=new Set(a.reviews.map(function(r){return r.filmId;})).size;
   function stat(n,l,fn){return el('button',{type:'button',class:'stat',onclick:fn},el('span',{class:'n'},String(n)),el('span',{class:'l'},l));}
@@ -1065,7 +1113,7 @@ function profileHead(a,own){
     stat(a.reviews.length,'Resenhas',function(){setTab('resenhas');}),
     stat(a.following.length,'Seguindo',function(){ui.friends='seguindo';setTab('amigos');}),
     stat(followers(a.id).length,'Seguidores',function(){ui.friends='seguidores';setTab('amigos');}));
-  var head=el('div',{class:'gut'},el('div',{class:'wrap phead'},row,el('h1',{class:'pname'},a.name),el('div',{class:'phandle'},'@'+a.handle),meta,bio,actions,stats));
+  var head=el('div',{class:'gut'},el('div',{class:'wrap phead'},row,el('h1',{class:'pname'},a.name),el('div',{class:'phandle'},'@'+a.handle),meta,bio,favBlock,actions,stats));
   return el('div',null,cw,head);
 }
 
@@ -1116,37 +1164,35 @@ function sortedReviews(a){return a.reviews.slice().sort(function(x,y){return x.d
 
 function listCard(a,l){
   var stack=el('div',{class:'stack'});
-  l.items.slice(0,5).forEach(function(id){var f=film(id);if(f) stack.append(posterEl(f,a));});
+  l.items.slice(0,5).forEach(function(id,i){
+    var f=film(id);if(!f) return;
+    var p=posterEl(f,a);
+    if(l.ranked) p.append(el('span',{class:'rank-badge'},String(i+1)));
+    stack.append(p);
+  });
   if(!stack.children.length) stack.append(el('span',{class:'muted sm'},'Lista vazia'));
   var card=el('article',{class:'lcard'},stack,
     el('h3',null,el('button',{type:'button',class:'link open',onclick:function(){ui.tab='listas';ui.openList=l.id;renderMain();}},l.title)),
-    el('div',{class:'muted sm'},l.items.length+(l.items.length===1?' filme':' filmes')));
+    el('div',{class:'muted sm'},(l.ranked?'Ranking · ':'')+l.items.length+(l.items.length===1?' filme':' filmes')));
   if(hasText(l.descHTML)) card.append(el('div',{class:'clamp',html:clean(l.descHTML)}));
   return card;
 }
 
 function panelPerfil(a,own,box){
-  box.append(sec('Favoritos'));
-  var favs=el('div',{class:'favs'}),any=false;
-  for(var i=0;i<4;i++){
-    var f=film(a.favorites[i]);
-    if(f){
-      any=true;
-      favs.append(el('div',{class:'favcell'},posterEl(f,a)));
-    }
-  }
-  if(any) box.append(favs);
-  else box.append(el('p',{class:'muted'},own?'Ainda sem favoritos. Toque em Editar perfil para escolher até 4 filmes.':'Ainda sem favoritos.'));
-
   var rs=sortedReviews(a);
   box.append(sec('Resenhas recentes',rs.length>3?el('button',{type:'button',class:'btn ghost sm',onclick:function(){setTab('resenhas');}},'Ver todas'):null));
   if(!rs.length) box.append(own?emptyBox('Você ainda não resenhou nenhum filme.','Escrever a primeira resenha',function(){openReviewSheet();}):el('p',{class:'muted'},'Ainda sem resenhas.'));
   rs.slice(0,3).forEach(function(r){var c=reviewCard(r,a,{own:own});if(c) box.append(c);});
 
-  if(a.lists.length){
-    box.append(sec('Listas',a.lists.length>2?el('button',{type:'button',class:'btn ghost sm',onclick:function(){setTab('listas');}},'Ver todas'):null));
+  var listRight=el('div',{class:'row'});
+  if(a.lists.length>2) listRight.append(el('button',{type:'button',class:'btn ghost sm',onclick:function(){setTab('listas');}},'Ver todas'));
+  if(own) listRight.append(el('button',{type:'button',class:'btn primary sm',onclick:function(){openListSheet(null);}},'+ Nova lista'));
+  box.append(sec('Listas',listRight.children.length?listRight:null));
+  if(!a.lists.length){
+    box.append(own?emptyBox('Crie listas temáticas ou rankings dos seus filmes favoritos para aparecerem aqui no seu perfil.','Criar primeira lista',function(){openListSheet(null);}):el('p',{class:'muted'},'Ainda sem listas.'));
+  }else{
     var g=el('div',{class:'lists'});
-    a.lists.slice(0,2).forEach(function(l){g.append(listCard(a,l));});
+    a.lists.slice(0,4).forEach(function(l){g.append(listCard(a,l));});
     box.append(g);
   }
 }
@@ -1175,7 +1221,12 @@ function panelListas(a,own,box){
       })));
     box.append(sec('Filmes'));
     var g=el('div',{class:'grid'});
-    open.items.forEach(function(id){var f=film(id);if(f) g.append(el('div',{class:'cell'},posterEl(f,a),el('div',{class:'cap'},f.title,f.year?el('small',null,String(f.year)):null)));});
+    open.items.forEach(function(id,i){
+      var f=film(id);if(!f) return;
+      var p=posterEl(f,a);
+      if(open.ranked) p.append(el('span',{class:'rank-badge'},String(i+1)));
+      g.append(el('div',{class:'cell'},p,el('div',{class:'cap'},f.title,f.year?el('small',null,String(f.year)):null)));
+    });
     if(!g.children.length) box.append(el('p',{class:'muted'},'Esta lista ainda não tem filmes.'));else box.append(g);
     return;
   }
@@ -1352,19 +1403,22 @@ function openAddFilmSheet(prefill,onDone){
   var id=uid(),cover='',api;
   var tin=el('input',{class:'in',id:'ft'+id,maxlength:'120',value:prefill||''});
   var yin=el('input',{class:'in',id:'fy'+id,type:'number',min:'1888',max:'2100',placeholder:'2012',inputmode:'numeric'});
+  var sin=el('textarea',{class:'in',id:'fs'+id,rows:'3',maxlength:'600',placeholder:'Resumo da história do filme (opcional)'});
   var cname=el('span',{class:'muted sm'},'Sem pôster (uso uma capa colorida)');
   var err=el('div',{class:'err',role:'alert'});
   async function submit(){
     var t=tin.value.trim();
     if(!t){err.textContent='Digite o título do filme.';tin.focus();return;}
     var yr=yin.value?parseInt(yin.value,10):null;
-    var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[]};
-    var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover});
+    var syn=sin.value.trim();
+    var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[],synopsis:syn};
+    var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover,synopsis:syn});
     if(ins.error){err.textContent='Erro ao adicionar: '+ins.error.message;return;}
     state.films.push(f);api.close();onDone(f.id);
   }
   var body=el('div',null,
     el('div',{class:'two'},field('Título',tin,'ft'+id),field('Ano',yin,'ny'+id)),
+    field('Sinopse',sin,'fs'+id),
     el('div',{class:'imgrow'},
       el('button',{type:'button',class:'btn ghost sm',onclick:function(){pickImage({w:300,h:450,crop:true,q:0.8},function(d){cover=d;cname.textContent='Pôster escolhido';});}},'Escolher pôster'),
       cname),
@@ -1372,6 +1426,28 @@ function openAddFilmSheet(prefill,onDone){
   api=openSheet({title:'Adicionar filme',body:body,footer:[
     el('button',{type:'button',class:'btn ghost',onclick:function(){api.close();}},'Cancelar'),
     el('button',{type:'button',class:'btn primary',onclick:submit},'Adicionar filme')]});
+}
+function openSynopsisSheet(f){
+  var id=uid(),api;
+  var sin=el('textarea',{class:'in',id:'es'+id,rows:'5',maxlength:'600',placeholder:'Escreva a sinopse do filme...'},f.synopsis||'');
+  var err=el('div',{class:'err',role:'alert'});
+  async function submit(){
+    var txt=sin.value.trim();
+    var upd=await sb.from('films').update({synopsis:txt}).eq('id',f.id);
+    if(upd.error){err.textContent='Erro ao salvar sinopse: '+upd.error.message;return;}
+    f.synopsis=txt;
+    api.close();
+    renderFilmes();
+    toast('Sinopse salva!');
+  }
+  api=openSheet({
+    title:f.synopsis?'Editar sinopse':'Adicionar sinopse',
+    body:el('div',null,field('Sinopse de '+f.title,sin,'es'+id),err),
+    footer:[
+      el('button',{type:'button',class:'btn ghost',onclick:function(){api.close();}},'Cancelar'),
+      el('button',{type:'button',class:'btn primary',onclick:submit},'Salvar sinopse')
+    ]
+  });
 }
 function filmSearch(box){
   var me=cur();
@@ -1418,6 +1494,7 @@ function filmPage(f,box){
   var info=el('div',{class:'fbody'},
     el('h2',{class:'ftitle'},f.title,f.year?el('span',{class:'fyear'},String(f.year)):null),
     community,
+    f.synopsis?el('p',{class:'fsynopsis'},f.synopsis):null,
     el('div',{class:'field'},el('span',{class:'lbl'},'Sua nota'),starInput(function(){return myRating;},function(v){quickRate(f,v);})),
     el('div',{class:'actions start'},
       el('button',{type:'button',class:'btn primary',onclick:function(){openReviewSheet({filmId:f.id});}},'Escrever resenha'),
@@ -1426,7 +1503,18 @@ function filmPage(f,box){
         openPosterPicker(f,me.posters[f.id]||'',async function(src){
           if(await setCustomPoster(me,f.id,src)) renderFilmes();
         });
-      }},'Trocar pôster')));
+      }},'Trocar pôster'),
+      el('button',{type:'button',class:'btn ghost',onclick:function(){
+        pickImage({w:300,h:450,crop:true,q:0.8},async function(src){
+          var upd=await sb.from('films').update({poster:src}).eq('id',f.id);
+          if(upd.error){toast('Erro ao salvar capa: '+upd.error.message);return;}
+          addPosterOption(f,f.poster);
+          f.poster=src;
+          renderFilmes();
+          toast('Capa do catálogo atualizada!');
+        });
+      }},f.poster?'Alterar capa':'Adicionar capa'),
+      el('button',{type:'button',class:'btn ghost',onclick:function(){openSynopsisSheet(f);}},f.synopsis?'Editar sinopse':'Adicionar sinopse')));
   box.append(el('div',{class:'fhead'},posterEl(f,me),info));
   if(mine.length){
     box.append(sec('Suas resenhas'));
