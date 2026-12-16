@@ -304,3 +304,18 @@ button{cursor:pointer}
 .auth-tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .auth-card .btn.primary{width:100%;margin-top:6px}
 .loading-box{min-height:60dvh;display:grid;place-items:center;color:var(--muted);font-size:16px}
+
+/* ---------- tela inicial (estilo Letterboxd) ---------- */
+.home-greet{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:22px 0 8px;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.home-greet p{font-size:17px;color:var(--fg)}
+.lb-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 12px}
+@media (max-width:760px){.lb-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:480px){.lb-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}}
+.lb-card{display:grid;gap:6px;align-content:start;min-width:0}
+.lb-who{display:flex;align-items:center;gap:6px;background:none;border:0;padding:2px 0 0;text-align:left;color:var(--fg);font-size:13px;font-weight:600;min-width:0}
+.lb-who:hover{color:var(--accent)}
+.lb-who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.lb-ftitle{font-size:13px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-height:18px}
+.lb-meta .stars{font-size:13px}
+.lb-note{color:var(--muted);display:inline-flex;align-items:center}
