@@ -158,7 +158,7 @@ function cur(){
 function getAcc(id){return state.accounts.filter(function(a){return a.id===id;})[0]||null;}
 function film(id){return state.films.filter(function(f){return f.id===id;})[0]||null;}
 function viewed(){return getAcc(ui.viewId)||cur();}
-function themed(){var c=cur();if(!c) return {theme:DEF,font:'cool'};return ui.page==='perfil'?(viewed()||c):c;}
+function themed(){if(ui.page==='perfil'){return viewed()||cur()||{theme:DEF,font:'cool'};}return {theme:DEF,font:'cool'};}
 function isOwn(){var c=cur(),v=viewed();return !!(c&&v&&v.id===c.id);}
 function followers(id){return state.accounts.filter(function(a){return a.following.indexOf(id)>=0;});}
 
