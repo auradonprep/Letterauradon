@@ -1086,9 +1086,7 @@ function profileHead(a,own){
 
   var actions=el('div',{class:'actions start'});
   if(own) actions.append(
-    el('button',{type:'button',class:'btn primary sm',onclick:openEditProfile},'Editar perfil'),
-    el('button',{type:'button',class:'btn ghost sm',onclick:function(){openReviewSheet();}},'Nova resenha'),
-    el('button',{type:'button',class:'btn ghost sm',onclick:function(){openListSheet(null);}},'Nova lista')
+    el('button',{type:'button',class:'btn primary sm',onclick:openEditProfile},'Editar perfil')
   );
   else actions.append(followBtn(a));
 
@@ -1096,21 +1094,10 @@ function profileHead(a,own){
     avatarEl(a,108),
     el('div',{class:'phead-info'},
       el('div',{class:'phead-namerow'},
-        el('h1',{class:'pname'},a.name),
-        el('span',{class:'phandle'},'@'+a.handle)),
+        el('h1',{class:'pname'},a.name)),
       meta,
       bio,
       actions));
-
-  var films=new Set(a.reviews.map(function(r){return r.filmId;})).size;
-  function stat(n,l,fn){return el('button',{type:'button',class:'stat',onclick:fn},el('span',{class:'n'},String(n)),el('span',{class:'l'},l));}
-  var stats=el('div',{class:'stats'},
-    stat(films,'Filmes',function(){setTab('resenhas');}),
-    stat(a.reviews.length,'Resenhas',function(){setTab('resenhas');}),
-    stat(a.following.length,'Seguindo',function(){ui.friends='seguindo';setTab('amigos');}),
-    stat(followers(a.id).length,'Seguidores',function(){ui.friends='seguidores';setTab('amigos');}));
-
-  var topRow=el('div',{class:'phead-top'},identity,stats);
 
   var favList=a.favorites.map(film).filter(Boolean);
   var favBlock=null;
@@ -1127,7 +1114,16 @@ function profileHead(a,own){
       favGrid);
   }
 
-  var head=el('div',{class:'gut'},el('div',{class:'wrap phead'},topRow,favBlock));
+  var films=new Set(a.reviews.map(function(r){return r.filmId;})).size;
+  function stat(n,l,fn){return el('button',{type:'button',class:'stat',onclick:fn},el('span',{class:'n'},String(n)),el('span',{class:'l'},l));}
+  var stats=el('div',{class:'stats'},
+    stat(films,'Filmes',function(){setTab('resenhas');}),
+    stat(a.reviews.length,'Resenhas',function(){setTab('resenhas');}),
+    stat(a.following.length,'Seguindo',function(){ui.friends='seguindo';setTab('amigos');}),
+    stat(followers(a.id).length,'Seguidores',function(){ui.friends='seguidores';setTab('amigos');}));
+
+  var topRow=el('div',{class:'phead-top'},identity);
+  var head=el('div',{class:'gut'},el('div',{class:'wrap phead'},topRow,favBlock,stats));
   return el('div',null,cw,head);
 }
 
@@ -1194,7 +1190,10 @@ function listCard(a,l){
 
 function panelPerfil(a,own,box){
   var rs=sortedReviews(a);
-  box.append(sec('Resenhas recentes',rs.length>3?el('button',{type:'button',class:'btn ghost sm',onclick:function(){setTab('resenhas');}},'Ver todas'):null));
+  var revRight=el('div',{class:'row'});
+  if(rs.length>3) revRight.append(el('button',{type:'button',class:'btn ghost sm',onclick:function(){setTab('resenhas');}},'Ver todas'));
+  if(own) revRight.append(el('button',{type:'button',class:'btn primary sm',onclick:function(){openReviewSheet();}},'+ Nova resenha'));
+  box.append(sec('Resenhas recentes',revRight.children.length?revRight:null));
   if(!rs.length) box.append(own?emptyBox('Você ainda não resenhou nenhum filme.','Escrever a primeira resenha',function(){openReviewSheet();}):el('p',{class:'muted'},'Ainda sem resenhas.'));
   rs.slice(0,3).forEach(function(r){var c=reviewCard(r,a,{own:own});if(c) box.append(c);});
 
