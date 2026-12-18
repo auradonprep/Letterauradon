@@ -148,7 +148,7 @@ function richEditor(initial,opts){
 /* ---------- estado global sincronizado com o banco ---------- */
 var session=null;
 var state={films:[],accounts:[],currentId:null};
-var ui={page:'inicio',tab:'perfil',viewId:null,openList:null,friends:'seguindo',pq:'',cscope:'todos',csort:'recentes',cq:'',fq:'',filmId:null,authMode:'login'};
+var ui={page:'inicio',tab:'perfil',viewId:null,openList:null,friends:'seguindo',pq:'',cscope:'todos',csort:'recentes',cq:'',fq:'',fgenre:'',fyear:'',frating:'',fsort:'az',filmId:null,authMode:'login'};
 
 function myAccounts(){return session?state.accounts.filter(function(a){return a.owner===session.user.id;}):[];}
 function cur(){
@@ -169,22 +169,27 @@ function addPosterOption(f,src){
   if(f.posters.indexOf(src)<0) f.posters.push(src);
 }
 
+function filmGenres(f){
+  return String((f&&f.genre)||'').split(',').map(function(s){return s.trim();}).filter(Boolean);
+}
+
 function mergeCatalog(dbFilms,fpRows){
   var map={};
   (window.FILMES||[]).forEach(function(c){
-    map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:(c.posters||[]).slice(),synopsis:c.synopsis||''};
+    map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:(c.posters||[]).slice(),synopsis:c.synopsis||'',genre:c.genre||''};
   });
   (dbFilms||[]).forEach(function(c){
     if(map[c.id]){
       map[c.id].title=c.title;
       map[c.id].year=c.year||'';
       if(c.synopsis) map[c.id].synopsis=c.synopsis;
+      if(c.genre) map[c.id].genre=c.genre;
       if(c.poster){
         if(!map[c.id].poster) map[c.id].poster=c.poster;
         else addPosterOption(map[c.id],c.poster);
       }
     }else{
-      map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:[],synopsis:c.synopsis||''};
+      map[c.id]={id:c.id,title:c.title,year:c.year||'',poster:c.poster||'',posters:[],synopsis:c.synopsis||'',genre:c.genre||''};
     }
   });
   (fpRows||[]).forEach(function(r){
@@ -427,11 +432,13 @@ function openFilmPicker(o){
 
   var nid=uid(),tin=el('input',{class:'in',id:'nt'+nid,maxlength:'120',placeholder:'Ex.: O Hobbit'});
   var yin=el('input',{class:'in',id:'ny'+nid,type:'number',min:'1888',max:'2100',placeholder:'2012',inputmode:'numeric'});
+  var gin=el('input',{class:'in',id:'ng'+nid,maxlength:'120',placeholder:'Ex.: Drama, Romance, Comédia'});
   var sin=el('textarea',{class:'in',id:'ns'+nid,rows:'3',maxlength:'600',placeholder:'Resumo da história do filme (opcional)'});
   var cover='',cname=el('span',{class:'muted sm'},'Sem pôster (uso uma capa colorida)');
   var nerr=el('div',{class:'err',role:'alert'});
   var form=el('div',{class:'newfilm',hidden:true},
     el('div',{class:'two'},field('Título',tin,'nt'+nid),field('Ano',yin,'ny'+nid)),
+    field('Gênero(s)',gin,'ng'+nid,'Separe por vírgula se tiver mais de um.'),
     field('Sinopse',sin,'ns'+nid),
     el('div',{class:'imgrow'},
       el('button',{type:'button',class:'btn ghost sm',onclick:function(){pickImage({w:300,h:450,crop:true,q:0.8},function(d){cover=d;cname.textContent='Pôster escolhido';});}},'Escolher pôster'),
@@ -442,12 +449,13 @@ function openFilmPicker(o){
         var t=tin.value.trim();
         if(!t){nerr.textContent='Digite o título do filme.';tin.focus();return;}
         var yr=yin.value?parseInt(yin.value,10):null;
+        var gen=gin.value.trim();
         var syn=sin.value.trim();
-        var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[],synopsis:syn};
-        var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover,synopsis:syn});
+        var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[],synopsis:syn,genre:gen};
+        var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover,synopsis:syn,genre:gen});
         if(ins.error){nerr.textContent='Erro ao salvar filme: '+ins.error.message;return;}
         state.films.push(f);
-        tin.value='';yin.value='';sin.value='';cover='';cname.textContent='Sem pôster (uso uma capa colorida)';nerr.textContent='';form.hidden=true;
+        tin.value='';yin.value='';gin.value='';sin.value='';cover='';cname.textContent='Sem pôster (uso uma capa colorida)';nerr.textContent='';form.hidden=true;
         if(!o.multi){api.close();o.onDone([f.id]);return;}
         sel.add(f.id);count.textContent='Confirmar ('+sel.size+')';paint();toast('Filme adicionado ao catálogo.');
       }},'Adicionar filme')));
@@ -1416,6 +1424,7 @@ function openAddFilmSheet(prefill,onDone){
   var id=uid(),cover='',api;
   var tin=el('input',{class:'in',id:'ft'+id,maxlength:'120',value:prefill||''});
   var yin=el('input',{class:'in',id:'fy'+id,type:'number',min:'1888',max:'2100',placeholder:'2012',inputmode:'numeric'});
+  var gin=el('input',{class:'in',id:'fg'+id,maxlength:'120',placeholder:'Ex.: Drama, Romance, Comédia'});
   var sin=el('textarea',{class:'in',id:'fs'+id,rows:'3',maxlength:'600',placeholder:'Resumo da história do filme (opcional)'});
   var cname=el('span',{class:'muted sm'},'Sem pôster (uso uma capa colorida)');
   var err=el('div',{class:'err',role:'alert'});
@@ -1423,14 +1432,16 @@ function openAddFilmSheet(prefill,onDone){
     var t=tin.value.trim();
     if(!t){err.textContent='Digite o título do filme.';tin.focus();return;}
     var yr=yin.value?parseInt(yin.value,10):null;
+    var gen=gin.value.trim();
     var syn=sin.value.trim();
-    var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[],synopsis:syn};
-    var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover,synopsis:syn});
+    var f={id:'f_'+uid(),title:t,year:yr,poster:cover,posters:[],synopsis:syn,genre:gen};
+    var ins=await sb.from('films').insert({id:f.id,title:f.title,year:yr,poster:cover,synopsis:syn,genre:gen});
     if(ins.error){err.textContent='Erro ao adicionar: '+ins.error.message;return;}
     state.films.push(f);api.close();onDone(f.id);
   }
   var body=el('div',null,
     el('div',{class:'two'},field('Título',tin,'ft'+id),field('Ano',yin,'fy'+id)),
+    field('Gênero(s)',gin,'fg'+id,'Separe por vírgula se tiver mais de um.'),
     field('Sinopse',sin,'fs'+id),
     el('div',{class:'imgrow'},
       el('button',{type:'button',class:'btn ghost sm',onclick:function(){pickImage({w:300,h:450,crop:true,q:0.8},function(d){cover=d;cname.textContent='Pôster escolhido';});}},'Escolher pôster'),
@@ -1445,7 +1456,8 @@ function openEditFilmSheet(f){
   var draft={
     poster:f.poster||'',
     myPoster:me.posters[f.id]||'',
-    synopsis:f.synopsis||''
+    synopsis:f.synopsis||'',
+    genre:f.genre||''
   };
   var catThumb=el('div',{class:'filmbox'});
   function paintCat(){
@@ -1469,18 +1481,21 @@ function openEditFilmSheet(f){
   }
   paintMine();
 
+  var gin=el('input',{class:'in',id:'eg'+id,maxlength:'120',value:draft.genre,placeholder:'Ex.: Drama, Romance, Comédia'});
   var sin=el('textarea',{class:'in',id:'ef'+id,rows:'5',maxlength:'600',placeholder:'Escreva a sinopse do filme...'},draft.synopsis);
   var err=el('div',{class:'err',role:'alert'});
 
   async function submit(){
     var txt=sin.value.trim();
-    var upd=await sb.from('films').update({poster:draft.poster,synopsis:txt}).eq('id',f.id);
+    var gen=gin.value.trim();
+    var upd=await sb.from('films').update({poster:draft.poster,synopsis:txt,genre:gen}).eq('id',f.id);
     if(upd.error){err.textContent='Erro ao salvar: '+upd.error.message;return;}
     if(draft.poster!==f.poster){
       addPosterOption(f,f.poster);
       f.poster=draft.poster;
     }
     f.synopsis=txt;
+    f.genre=gen;
     if(draft.myPoster!==(me.posters[f.id]||'')){
       await setCustomPoster(me,f.id,draft.myPoster);
     }
@@ -1492,6 +1507,7 @@ function openEditFilmSheet(f){
   var body=el('div',null,
     el('div',{class:'field'},el('span',{class:'lbl'},'Capa do catálogo (para todos)'),catThumb),
     el('div',{class:'field'},el('span',{class:'lbl'},'Seu pôster neste filme'),myThumb,el('div',{class:'hint'},'Aparece apenas no seu perfil e nas suas resenhas.')),
+    field('Gênero(s)',gin,'eg'+id,'Separe por vírgula se tiver mais de um.'),
     field('Sinopse',sin,'ef'+id),
     err);
 
@@ -1507,32 +1523,99 @@ function openEditFilmSheet(f){
 function filmSearch(box){
   var me=cur();
   box.append(sec('Filmes',el('button',{type:'button',class:'btn primary sm',onclick:function(){openAddFilmSheet(ui.fq.trim(),goFilm);}},'Adicionar filme')));
-  box.append(el('p',{class:'muted mb16'},'Procure um filme pelo nome para dar uma nota, escrever uma resenha ou guardar na watchlist.'));
+  box.append(el('p',{class:'muted mb16'},'Procure um filme pelo nome ou filtre por gênero, ano e nota.'));
+
   var sid='fq'+uid();
   var inp=el('input',{class:'in',type:'search',id:sid,value:ui.fq,placeholder:'Buscar filme pelo título ou ano','aria-label':'Buscar filme',autocomplete:'off'});
+
+  var gSet={},ySet={};
+  state.films.forEach(function(f){
+    filmGenres(f).forEach(function(g){gSet[g]=true;});
+    if(f.year) ySet[String(f.year)]=true;
+  });
+  var genres=Object.keys(gSet).sort(function(a,b){return a.localeCompare(b,'pt-BR');});
+  var years=Object.keys(ySet).sort(function(a,b){return Number(b)-Number(a);});
+
+  var gSel=el('select',{class:'in f-sel','aria-label':'Filtrar por gênero'},
+    el('option',{value:''},'Gênero: Todos'),
+    genres.map(function(g){return el('option',{value:g,selected:ui.fgenre===g},g);}));
+
+  var ySel=el('select',{class:'in f-sel','aria-label':'Filtrar por ano'},
+    el('option',{value:''},'Ano: Todos'),
+    years.map(function(y){return el('option',{value:y,selected:ui.fyear===y},y);}));
+
+  var rSel=el('select',{class:'in f-sel','aria-label':'Filtrar por nota'},
+    el('option',{value:'',selected:ui.frating===''},'Nota: Todas'),
+    el('option',{value:'4',selected:ui.frating==='4'},'4+ ★'),
+    el('option',{value:'3',selected:ui.frating==='3'},'3+ ★'),
+    el('option',{value:'2',selected:ui.frating==='2'},'2+ ★'),
+    el('option',{value:'sem',selected:ui.frating==='sem'},'Sem nota'));
+
+  var sSel=el('select',{class:'in f-sel','aria-label':'Ordenar filmes'},
+    el('option',{value:'az',selected:ui.fsort==='az'},'Ordem: A–Z'),
+    el('option',{value:'ano',selected:ui.fsort==='ano'},'Mais recentes'),
+    el('option',{value:'nota',selected:ui.fsort==='nota'},'Melhor nota'));
+
+  var clearBtn=el('button',{type:'button',class:'btn ghost sm',hidden:true,onclick:function(){
+    ui.fq='';ui.fgenre='';ui.fyear='';ui.frating='';ui.fsort='az';
+    inp.value='';gSel.value='';ySel.value='';rSel.value='';sSel.value='az';
+    paint();
+  }},'Limpar filtros');
+
   var count=el('p',{class:'muted sm count',role:'status'});
   var out=el('div');
+
   function paint(){
     out.replaceChildren();
     var q=ui.fq.trim().toLowerCase();
-    var list=state.films.filter(function(f){return (f.title+' '+f.year).toLowerCase().indexOf(q)>=0;});
-    list.sort(function(x,y){return x.title.localeCompare(y.title,'pt-BR');});
+    var hasFilter=!!(q||ui.fgenre||ui.fyear||ui.frating||ui.fsort!=='az');
+    clearBtn.hidden=!hasFilter;
+
+    var list=state.films.map(function(f){
+      return {f:f,rt:filmRatings(f.id),gs:filmGenres(f)};
+    }).filter(function(item){
+      var f=item.f;
+      if(q&&(f.title+' '+f.year+' '+(f.genre||'')).toLowerCase().indexOf(q)<0) return false;
+      if(ui.fgenre&&item.gs.indexOf(ui.fgenre)<0) return false;
+      if(ui.fyear&&String(f.year)!==ui.fyear) return false;
+      if(ui.frating==='sem'&&item.rt.n>0) return false;
+      if(ui.frating&&ui.frating!=='sem'&&(item.rt.n===0||item.rt.avg<Number(ui.frating))) return false;
+      return true;
+    });
+
+    list.sort(function(a,b){
+      if(ui.fsort==='ano') return (Number(b.f.year)||0)-(Number(a.f.year)||0)||a.f.title.localeCompare(b.f.title,'pt-BR');
+      if(ui.fsort==='nota') return (b.rt.avg-a.rt.avg)||(b.rt.n-a.rt.n)||a.f.title.localeCompare(b.f.title,'pt-BR');
+      return a.f.title.localeCompare(b.f.title,'pt-BR');
+    });
+
     count.textContent=list.length+(list.length===1?' filme':' filmes');
     if(!list.length){
-      out.append(el('div',{class:'empty-box mt16'},el('p',null,'Nenhum filme com esse nome no catálogo.'),
-        el('button',{type:'button',class:'btn primary',onclick:function(){openAddFilmSheet(ui.fq.trim(),goFilm);}},'Adicionar este filme')));
+      out.append(el('div',{class:'empty-box mt16'},
+        el('p',null,'Nenhum filme encontrado com esses filtros.'),
+        hasFilter
+          ?el('button',{type:'button',class:'btn ghost',onclick:function(){clearBtn.click();}},'Limpar filtros')
+          :el('button',{type:'button',class:'btn primary',onclick:function(){openAddFilmSheet(ui.fq.trim(),goFilm);}},'Adicionar este filme')));
       return;
     }
     var g=el('div',{class:'grid mt16'});
-    list.forEach(function(f){
+    list.forEach(function(item){
+      var f=item.f;
       g.append(el('div',{class:'cell'},
         el('button',{type:'button',class:'slot','aria-label':'Abrir '+f.title,onclick:function(){goFilm(f.id);}},posterEl(f,me)),
         el('div',{class:'cap'},f.title,f.year?el('small',null,String(f.year)):null)));
     });
     out.append(g);
   }
+
   inp.addEventListener('input',function(){ui.fq=inp.value;paint();});
-  box.append(inp,count,out);
+  gSel.addEventListener('change',function(){ui.fgenre=gSel.value;paint();});
+  ySel.addEventListener('change',function(){ui.fyear=ySel.value;paint();});
+  rSel.addEventListener('change',function(){ui.frating=rSel.value;paint();});
+  sSel.addEventListener('change',function(){ui.fsort=sSel.value;paint();});
+
+  var bar=el('div',{class:'f-filters'},gSel,ySel,rSel,sSel,clearBtn);
+  box.append(inp,bar,count,out);
   paint();
 }
 function filmPage(f,box){
@@ -1549,6 +1632,7 @@ function filmPage(f,box){
   var info=el('div',{class:'fbody'},
     el('h2',{class:'ftitle'},f.title,f.year?el('span',{class:'fyear'},String(f.year)):null),
     community,
+    filmGenres(f).length?el('div',{class:'genre-tags'},filmGenres(f).map(function(g){return el('span',{class:'genre-tag'},g);})):null,
     f.synopsis?el('p',{class:'fsynopsis'},f.synopsis):null,
     el('div',{class:'field'},el('span',{class:'lbl'},'Sua nota'),starInput(function(){return myRating;},function(v){quickRate(f,v);})),
     el('div',{class:'actions start'},
