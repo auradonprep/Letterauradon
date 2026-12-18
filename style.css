@@ -386,3 +386,13 @@ button{cursor:pointer}
 .auth-tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .auth-card .btn.primary{width:100%;margin-top:6px}
 .loading-box{min-height:60dvh;display:grid;place-items:center;color:var(--muted);font-size:16px}
+
+/* Filtros da aba Filmes e tags de gênero */
+.f-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.f-filters .f-sel{width:auto;min-height:38px;padding:6px 12px;font-size:14px;border-radius:999px;background:var(--surface)}
+.genre-tags{display:flex;flex-wrap:wrap;gap:6px}
+.genre-tag{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+@media (max-width:560px){
+  .f-filters .f-sel{flex:1 1 calc(50% - 4px)}
+  .genre-tags{justify-content:center}
+}
