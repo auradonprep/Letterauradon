@@ -396,3 +396,10 @@ button{cursor:pointer}
   .f-filters .f-sel{flex:1 1 calc(50% - 4px)}
   .genre-tags{justify-content:center}
 }
+
+/* Pôster ampliado ao clicar */
+.poster-zoom{display:grid;place-items:center}
+.poster-zoom img{max-height:75vh;width:auto;max-width:100%;border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
+.poster-zoom .poster{max-width:340px}
+.fhead .slot{width:160px;padding:0;border:0;background:none;cursor:zoom-in}
+@media (max-width:560px){.fhead .slot{width:132px;margin-inline:auto}}
